@@ -13,6 +13,7 @@ export function drawPanels(ctx, scene, theme) {
   drawWindPanel(ctx, scene, theme, 8, 8, 170, 146);
   drawChartPanel(ctx, scene, theme, 592, 8, 168, 164);
   drawCrewCargoPanel(ctx, scene, theme, 8, 304, 210, 154);
+  drawGoalsPanel(ctx, scene, theme, 8, 162, 170, 134);
   drawShipCard(ctx, scene, theme, 558, 334, 202, 124);
   if (scene.hud.banner) drawBanner(ctx, scene.hud.banner, theme, 384, 9);
   drawKeys(ctx, scene.hud.keys, theme);
@@ -37,6 +38,15 @@ export function drawTags(ctx, camera, scene, theme) {
         head: 'ENEMY SAIL ON THE HORIZON', headPlate: C.purple,
         lines: [[{ t: sighted.name, c: C.white, w: 700 }, { t: ` · ${cls} · ${scene.hud.sighting.rangeNm} nm`, c: C.clay }]] });
     }
+  }
+
+  // Hostile sails closing in, each named with its range and what her captain is about.
+  for (const ship of scene.ships) {
+    if (ship.faction === 'merchant' || ship.id === scene.playerId || ship.sinking || ship.rangeM < 200 || ship.rangeM > 1300 || ship.name === scene.hud.target?.name) continue;
+    const top = mastheadOnScreen(ship, camera);
+    if (!top || top.x < 190 || top.x > 580) continue;
+    drawTag(ctx, theme, { x: Math.max(186, top.x - 20), y: top.y - 34, align: 'left', point: { x: top.x, y: top.y - 2 }, head: ship.name, headPlate: C.purple,
+      lines: [[{ t: `${SHIP_CLASSES[ship.cls].label.toLowerCase()} · ${Math.round(ship.rangeM)} m · `, c: C.clay }, { t: 'CLOSING', c: C.white, w: 700 }]] });
   }
 
   for (const ship of scene.ships) {
@@ -65,7 +75,7 @@ export function drawTags(ctx, camera, scene, theme) {
     drawTag(ctx, theme, { x: arc.x - 30, y: arc.y + 44, align: 'center', point: { x: arc.x + 4, y: arc.y + 12 },
       head: `${scene.aim.side.toUpperCase()} CANNON ARC`,
       lines: [[{ t: 'range ', c: C.clay }, { t: `${Math.round(scene.aim.rangeM)} m`, c: C.white, w: 700 }, { t: ' · elev ', c: C.clay }, { t: `${Math.round(scene.aim.elevDeg)}°`, c: C.white, w: 700 },
-        { t: ` · ${scene.aim.shot}`, c: C.clay }]] });
+        { t: ` · ${scene.aim.shot}`, c: C.clay }], heelLine(scene.aim, C)] });
   }
 
   const me = byId(scene.playerId);
@@ -74,6 +84,14 @@ export function drawTags(ctx, camera, scene, theme) {
     drawTag(ctx, theme, { x: Math.max(at.x - 30, 290), y: at.y + 40, align: 'center',
       head: me.name, lines: [[{ t: `${SHIP_CLASSES[me.cls].label.toLowerCase()} · `, c: C.clay }, { t: `${me.speedKn.toFixed(1)} kn`, c: C.white, w: 700 }]] });
   }
+}
+
+// What the heel does to the battery that bears: the wind lays the guns.
+function heelLine(aim, C) {
+  const lift = Math.round(Math.abs(aim.liftDeg || 0));
+  if (lift < 1) return [{ t: 'on an even keel', c: C.clay }];
+  if (aim.liftDeg > 0) return [{ t: `windward guns: heel ${lift}° lifts reach `, c: C.clay }, { t: `+${aim.rangeGainPct}%`, c: C.white, w: 700 }];
+  return [{ t: `leeward guns lie low: heel ${lift}° hulls her `, c: C.clay }, { t: `+${aim.hullGainPct}%`, c: C.white, w: 700 }];
 }
 
 // ---- the panels -------------------------------------------------------------------------------
@@ -279,6 +297,30 @@ function drawChartPanel(ctx, scene, theme, x, y, w, h) {
     { t: String(chart.reaches.length), c: C.white, w: 700 }, { t: ' reaches · day ', c: C.clay }, { t: String(scene.day), c: C.white, w: 700 }], 10.5, true);
 }
 
+// The voyage's goals, ticked off as they are met: what the captain is sailing for.
+function drawGoalsPanel(ctx, scene, theme, x, y, w, h) {
+  const C = theme.color;
+  const goals = (scene.hud.goals || []).slice(0, 4);
+  const done = goals.filter((g) => g.have >= g.need).length;
+  plate(ctx, theme, x, y, w, h, 'VOYAGE GOALS', `${done}/${goals.length}`);
+  goals.forEach((g, i) => {
+    const ry = y + 38 + i * 25;
+    const met = g.have >= g.need;
+    ctx.strokeStyle = C.clay; ctx.lineWidth = 1; ctx.strokeRect(x + 9.5, ry - 8.5, 9, 9);
+    if (met) { ctx.fillStyle = C.white; ctx.fillRect(x + 11, ry - 7, 6, 6); }
+    ctx.textAlign = 'left';
+    ctx.font = textFont(10, 700);
+    ctx.fillStyle = met ? C.white : C.clay;
+    ctx.fillText(g.text, x + 23, ry, w - 32);
+    meter(ctx, theme, x + 23, ry + 4, w - 66, 4, g.have / g.need, C.white);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = C.white;
+    ctx.font = textFont(9.5, 700);
+    ctx.fillText(`${Math.min(g.have, g.need)}/${g.need}`, x + w - 9, ry + 9);
+  });
+  ctx.textAlign = 'left';
+}
+
 function drawCrewCargoPanel(ctx, scene, theme, x, y, w, h) {
   const C = theme.color;
   const { crew, cargo } = scene.hud;
@@ -321,7 +363,7 @@ function drawCrewCargoPanel(ctx, scene, theme, x, y, w, h) {
   // the hold: a bar of what she carries, the goods named beneath
   words(ctx, x + 9, y + 88, [{ t: 'HOLD ', c: C.clay, w: 700 }, { t: `${cargo.tons} / ${cargo.capacity} t`, c: C.white, w: 700 }], 11);
   ctx.textAlign = 'right';
-  words(ctx, x + w - 9, y + 88, [{ t: 'berths ', c: C.clay }, { t: `${crew.total}/${crew.max}`, c: C.white, w: 700 }], 10, false, true);
+  words(ctx, x + w - 9, y + 88, [{ t: 'draught ', c: C.clay }, { t: `${cargo.draughtM.toFixed(1)} m`, c: C.white, w: 700 }], 10, false, true);
   const bx = x + 9, by = y + 93, bw = w - 18, bh = 9;
   const paints = [C.clay, C.purple, C.slip, C.white];
   const items = cargo.items.filter((item) => item.tons > 0).sort((a, b) => b.tons - a.tons).slice(0, 4);

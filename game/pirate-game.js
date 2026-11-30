@@ -1,13 +1,13 @@
 // The pirate game itself: it reads the helm (keyboard and mouse), runs the voyage at a steady tick, swings
 // the lookout's view, and shows the sea, the chart, the harbour and the voyage's end in turn.
 
-import { beginVoyage, lookoutScene, playerShip, sailVoyage, voyageAtMoment } from './voyage.js';
-import { bearingDifference, compass } from './wind-and-sailing.js';
-import { SHOT_ORDER } from './cannon-broadsides.js';
-import { bearingAndRange, portInHail } from './sea-chart.js';
-import { buyCargo, buyRumour, buyShip, harbourLedger, hireCrew, refitShip, sellCargo } from './port-trade.js';
-import { drawSeaView, seaPointAt } from './sea-view.js';
-import { drawChartScreen, drawHarbourScreen, drawTitleScreen, drawVoyageEnd } from './screens.js';
+import { beginVoyage, lookoutScene, playerShip, sailVoyage, voyageAtMoment } from './sim/voyage.js';
+import { bearingDifference, compass } from './sim/wind-and-sailing.js';
+import { SHOT_ORDER } from './sim/cannon-broadsides.js';
+import { bearingAndRange, portInHail } from './sim/sea-chart.js';
+import { buyCargo, buyRumour, buyShip, harbourLedger, hireCrew, refitShip, sellCargo } from './sim/port-trade.js';
+import { drawSeaView, seaPointAt } from './paint/sea-view.js';
+import { drawChartScreen, drawHarbourScreen, drawTitleScreen, drawVoyageEnd } from './paint/screens.js';
 import { soundBell, soundBroadside, soundCoins, soundHullStruck, soundSailsFlap, soundSplash, soundWindAndWater, toggleMute, wakeSound } from './sound.js';
 
 /** Starts the game on a canvas and keeps it running until the page closes. */

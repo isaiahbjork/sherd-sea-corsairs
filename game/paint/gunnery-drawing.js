@@ -165,7 +165,7 @@ function drawSmoke(ctx, camera, puff, drift, theme, seed, t) {
     const p = camera.project(cx + Math.cos(a) * spread + drift.x * i * 2.4, cy + Math.sin(a) * spread + drift.y * i * 2.4,
       (2.2 + i * 0.7 + puff.age * 4) * k * 0.9);
     if (!p) continue;
-    rounds.push({ x: p.x, y: p.y, r: p.scale * (5.2 + puff.age * 6 + noise(seed + 9, i) * 3.2) * puff.size });
+    rounds.push({ x: p.x, y: p.y, r: p.scale * (3.6 + puff.age * 4 + noise(seed + 9, i) * 2.4) * puff.size });
   }
   ctx.fillStyle = theme.color.glaze;
   for (const c of rounds) { ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 1.2, 0, Math.PI * 2); ctx.fill(); }

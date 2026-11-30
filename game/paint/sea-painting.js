@@ -156,7 +156,7 @@ function drawWater(ctx, camera, theme) {
   ctx.fillRect(0, horizonY, frame.w, frame.h - horizonY);
   const deep = ctx.createLinearGradient(0, frame.h * 0.62, 0, frame.h);
   deep.addColorStop(0, thin(theme.color.glaze, 0));
-  deep.addColorStop(1, thin(theme.color.glaze, 0.16));
+  deep.addColorStop(1, thin(theme.color.glaze, 0.26));
   ctx.fillStyle = deep;
   ctx.fillRect(0, frame.h * 0.62, frame.w, frame.h * 0.38);
 }

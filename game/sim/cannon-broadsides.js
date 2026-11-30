@@ -12,7 +12,10 @@ import { crewStationEffects, loseCrew } from './crew-and-cargo.js';
 export function aimBroadsideArc(ship, side, point) {
   const shot = SHOT_KINDS[ship.shot];
   const beamDeg = compass(ship.headingDeg + (side === 'starboard' ? 90 : -90));
-  const arc = { shipId: ship.id, side, beamDeg, arcDeg: ARC_HALF_DEG * 2, maxRangeM: shot.rangeM, rangeM: shot.rangeM * 0.6, elevDeg: 6, onTarget: false, shot: ship.shot };
+  const heel = batteryHeel(ship, side);
+  const reach = shot.rangeM * heel.rangeFactor;
+  const arc = { shipId: ship.id, side, beamDeg, arcDeg: ARC_HALF_DEG * 2, maxRangeM: reach, rangeM: reach * 0.6, elevDeg: 6, onTarget: false, shot: ship.shot,
+    liftDeg: heel.liftDeg, rangeGainPct: Math.round((heel.rangeFactor - 1) * 100), hullGainPct: Math.round((heel.hullFactor - 1) * 100) };
   let offBeam = 0;
   if (point) {
     const dx = point.x - ship.x;
@@ -20,14 +23,14 @@ export function aimBroadsideArc(ship, side, point) {
     const range = Math.hypot(dx, dy);
     const bearing = (Math.atan2(dx, dy) * 180) / Math.PI;
     offBeam = bearingDifference(bearing, beamDeg);
-    arc.onTarget = Math.abs(offBeam) <= ARC_HALF_DEG && range <= shot.rangeM && range > 12;
-    arc.rangeM = Math.max(30, Math.min(shot.rangeM, range));
+    arc.onTarget = Math.abs(offBeam) <= ARC_HALF_DEG && range <= reach && range > 12;
+    arc.rangeM = Math.max(30, Math.min(reach, range));
     offBeam = Math.max(-ARC_HALF_DEG, Math.min(ARC_HALF_DEG, offBeam));
   }
   const layDeg = ((beamDeg + offBeam) * Math.PI) / 180;
   arc.fallX = ship.x + Math.sin(layDeg) * arc.rangeM;
   arc.fallY = ship.y + Math.cos(layDeg) * arc.rangeM;
-  arc.elevDeg = 1 + 15 * (arc.rangeM / shot.rangeM) ** 1.2;
+  arc.elevDeg = 1 + 15 * (arc.rangeM / reach) ** 1.2;
   arc.flightSeconds = shot.flightBase + arc.rangeM / 240;
   return arc;
 }
@@ -45,6 +48,16 @@ const ARC_HALF_DEG = 20;
 
 /** A broadside's recoil heels the ship this far away from the guns: cannon fire with weight behind it. */
 export const RECOIL_HEEL_DEG = 5;
+
+/**
+ * How the heel lays a battery. The wind heels her to leeward, so the windward guns point up and reach
+ * further, while the leeward guns point down at the water and hull the enemy low, between wind and water.
+ * `liftDeg` is positive for a raised battery.
+ */
+export function batteryHeel(ship, side) {
+  const liftDeg = Math.max(-16, Math.min(16, side === 'starboard' ? -ship.heelDeg : ship.heelDeg));
+  return { liftDeg, rangeFactor: 1 + Math.max(-0.25, liftDeg * 0.024), hullFactor: 1 + Math.max(0, -liftDeg) * 0.03 };
+}
 
 /** Which battery bears on a point: the side of the ship it lies on. */
 export function sideBearingOn(ship, point) {
@@ -91,7 +104,7 @@ export function fireBroadside(game, ship, arc, random) {
       shooterId: ship.id, kind: arc.shot, fromX, fromY,
       toX: arc.fallX + Math.sin(heading) * along * 0.35 + Math.cos(around) * spread,
       toY: arc.fallY + Math.cos(heading) * along * 0.35 + Math.sin(around) * spread,
-      apexM: 4 + arc.rangeM * 0.07, flight: arc.flightSeconds * (0.94 + random() * 0.12), age: -gun * ripple, progress: 0,
+      apexM: 4 + arc.rangeM * 0.07, flight: arc.flightSeconds * (0.94 + random() * 0.12), age: -gun * ripple, progress: 0, hullFactor: batteryHeel(ship, arc.side).hullFactor,
     });
     game.smoke.push({ x: fromX + Math.sin(beam) * 5, y: fromY + Math.cos(beam) * 5, age: -gun * ripple, size: 0.8 + random() * 0.5, driftDeg: game.wind.fromDeg + 180 });
   }
@@ -130,7 +143,7 @@ export function strikeShip(game, ship, shot, random) {
   const offKeel = Math.abs(bearingDifference(flightDeg, ship.headingDeg));
   const raked = offKeel < RAKE_DEG || offKeel > 180 - RAKE_DEG;
   const weight = raked ? 1.7 : 1;
-  const hull = kind.hull * (0.8 + random() * 0.45) * weight;
+  const hull = kind.hull * (0.8 + random() * 0.45) * weight * (shot.hullFactor ?? 1);
   ship.hull = Math.max(0, ship.hull - hull);
   ship.canvas = Math.max(0.08, ship.canvas - kind.canvas * (0.7 + random() * 0.6));
   const hands = Math.floor(kind.crew * (0.5 + random()) * weight);

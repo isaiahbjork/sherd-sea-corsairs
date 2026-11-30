@@ -2,7 +2,7 @@
 // wind, the ships, the guns and the other captains forward, and keeps the log, the infamy and the goals.
 
 import { blowWind, driftGusts, firstWind, sailShip, compassPoint, noGoAngle, GALE_KNOTS, HELM_ANSWER_SECONDS } from './wind-and-sailing.js';
-import { assignCrewToStation, cargoTons, crewStationEffects, crewTotal, holdRoom, jettisonHeaviestCargo, loadCargo, mendHullAndCanvas } from './crew-and-cargo.js';
+import { assignCrewToStation, cargoTons, crewStationEffects, crewTotal, draughtMetres, holdRoom, jettisonHeaviestCargo, loadCargo, mendHullAndCanvas } from './crew-and-cargo.js';
 import { RECOIL_HEEL_DEG, SHOT_KINDS, SHOT_ORDER, aimBroadsideArc, batteryReady, fireBroadside, flyShots, leadPoint, reloadBatteries, sideBearingOn } from './cannon-broadsides.js';
 import { commandEnemyCaptains } from './enemy-captains.js';
 import { SQUARE_METRES, bearingAndRange, chartSeaSquare, chartSquareOf, chartedPercent, drawUpSeaChart, mindTheLand, portInHail, reachAt } from './sea-chart.js';
@@ -41,7 +41,7 @@ export function beginVoyage(seed = 7) {
   const game = {
     seed, random, time: 0, day: 1, chart, wind: firstWind(random),
     ships: [player], playerId: 'player', nextShipNumber: 1,
-    shots: [], splashes: [], smoke: [], crates: [], events: [], log: [],
+    shots: [], splashes: [], smoke: [], crates: [], events: [], log: [], popups: [],
     gold: 650, infamy: 0, prizes: 0, sunk: 0, tradeProfit: 0, reachesSeen: { home: true },
     banner: null, target: null, aim: null, flagship: null, over: null,
   };
@@ -86,7 +86,7 @@ export function sailVoyage(game, orders, dt) {
   if (!player.sinking) {
     sailShip(player, game.wind, orders.helm ?? 0, dt);
     const struck = mindTheLand(game.chart, player, dt);
-    if (struck && struck.kind === 'reef') shout(game, `ON THE REEF! She draws too deep laden.`, 1.5);
+    if (struck && struck.kind === 'reef') shout(game, `ON THE REEF! She draws ${draughtMetres(player).toFixed(1)} m over ${struck.place.depthM} m · J: jettison cargo`, 1.5);
     if (struck && struck.kind === 'aground') shout(game, `AGROUND on ${struck.place.name}!`, 1.5);
     reloadBatteries(player, dt);
     mendHullAndCanvas(player, dt);
@@ -111,6 +111,8 @@ export function sailVoyage(game, orders, dt) {
 
   commandEnemyCaptains(game, dt, random);
   flyShots(game, dt, random);
+  for (const popup of game.popups) popup.age += dt;
+  game.popups = game.popups.filter((p) => p.age < 2.2);
   readEvents(game, player);
   settleTheBeaten(game, player, dt);
   keepTheSeaBusy(game, false);
@@ -149,6 +151,7 @@ function readEvents(game, player) {
   let raked = false;
   let hitShip = null;
   for (const event of game.events) {
+    if (event.kind === 'hit') game.popups.push({ x: event.x, y: event.y, age: 0, text: `−${Math.max(1, Math.round(event.hull))} HULL${event.raked ? ' · RAKED ×1.7' : ''}`, ours: event.byId === player.id });
     if (event.kind === 'hit' && event.byId === player.id) { hits += 1; raked = raked || event.raked; hitShip = game.ships.find((s) => s.id === event.shipId); }
     if (event.kind === 'hit' && event.shipId === player.id) shout(game, `WE ARE STRUCK! Hull ${Math.round((100 * player.hull) / player.cls.hullMax)}%`, 1.4);
     if (event.kind === 'struck-colours') {
@@ -268,7 +271,8 @@ function keepTheSeaBusy(game, atStart) {
  * 'harbour' (the same voyage with the chart or a port's ledger open) and 'gale' (a xebec under battle sails
  * running from a cruiser in a North Reach blow). The title screen's battle practice and the screenshots use them.
  */
-export function voyageAtMoment(name, seed = 25, runUp = 0.9, afterFiring = 1.65) {
+export function voyageAtMoment(name, seed = 25, runUp = 0.9, afterFiring = 1.65, reefSeconds = 6) {
+  const seconds = () => reefSeconds;
   const game = beginVoyage(seed);
   const player = playerShip(game);
   const chart = game.chart;
@@ -323,6 +327,22 @@ export function voyageAtMoment(name, seed = 25, runUp = 0.9, afterFiring = 1.65)
     return { game, lookDeg: 28, screen: 'sea' };
   }
 
+  if (name === 'reef') {
+    // A laden galleon caught on an eastern reef, a navy brigantine closing to rake her while she is held.
+    player.cls = SHIP_CLASSES.galleon;
+    player.hull = player.cls.hullMax * 0.71;
+    player.crew = { sails: 40, guns: 52, repair: 30 };
+    player.cargo = { silk: 40, spice: 34, iron: 50, rum: 22 };
+    const reef = chart.land.filter((l) => l.kind === 'reef').sort((a, b) => b.x - a.x)[0];
+    player.x = reef.x - reef.radiusM * 0.55; player.y = reef.y - reef.radiusM * 0.2; player.headingDeg = 80; player.speedKn = 4; player.sailSet = 1;
+    game.wind = { fromDeg: 350, knots: 21, baseKnots: 21, gust: 0.5, gustClock: 5, towardDeg: 350, towardKnots: 21, untilShift: 600 };
+    const cruiser = place(launchShip('cruiser', NAMES.ships.navy[2], 'brigantine', 'navy', 0, 0, 0, 0.8), player.x - 170, player.y - 120, 70, 6);
+    cruiser.lastStruckBy = player.id;
+    place(launchShip('trader', NAMES.ships.merchant[3], 'sloop', 'merchant', 0, 0, 0, 0.5), player.x + 900, player.y + 1500, 120, 5);
+    run(seconds(name));
+    return { game, lookDeg: 0, screen: 'sea' };
+  }
+
   // 'broadside': open water east of home, wind on the beam, a navy xebec close aboard on the starboard quarter.
   player.x = 4480; player.y = 3460; player.headingDeg = 122; player.speedKn = 6.8; player.sailSet = 1;
   const foe = place(launchShip('foe', NAMES.ships.navy[0], 'xebec', 'navy', 0, 0, 0, 0.8), player.x - 117, player.y - 130, 118, 6.2);
@@ -331,6 +351,8 @@ export function voyageAtMoment(name, seed = 25, runUp = 0.9, afterFiring = 1.65)
   foe.guns = { port: 0.2, starboard: 0.5 };
   place(launchShip('chaser', NAMES.flagship, 'galleon', 'navy', 0, 0, 0, 1), player.x + 720, player.y - 1975, 300, 6);
   place(launchShip('trader', NAMES.ships.merchant[1], 'sloop', 'merchant', 0, 0, 0, 0.5), player.x + 1250, player.y - 1150, 40, 6);
+  const wolf = place(launchShip('wolf', NAMES.ships.corsair[0], 'sloop', 'corsair', 0, 0, 0, 0.8), player.x + 365, player.y - 228, 300, 7);
+  wolf.orders = { chasing: true };
   run(runUp);
   run(1 / 60, { ...quiet, fire: 'starboard' });
   run(afterFiring);
@@ -387,7 +409,7 @@ export function lookoutScene(game, look) {
     })),
     aim: game.aim ? { ...game.aim, ready: batteryReady(player, game.aim.side), reload: player.guns[game.aim.side] } : null,
     shots: game.shots.filter((s) => s.age >= 0),
-    splashes: game.splashes, smoke: game.smoke.filter((s) => s.age >= 0), crates: game.crates,
+    splashes: game.splashes, smoke: game.smoke.filter((s) => s.age >= 0), crates: game.crates, popups: game.popups,
     land: game.chart.land.filter((p) => near(p, 3600)),
     course: course ? { name: course.name, x: course.x, y: course.y, ...bearingAndRange(player, course) } : null,
     chart: {
@@ -418,7 +440,7 @@ export function lookoutScene(game, look) {
         ],
       },
       cargo: {
-        tons: Math.round(cargoTons(player)), capacity: player.cls.holdTons, room: holdRoom(player), speedCostPct: Math.round(sailing.cargoCost * 100), gold: game.gold,
+        tons: Math.round(cargoTons(player)), capacity: player.cls.holdTons, room: holdRoom(player), draughtM: draughtMetres(player), speedCostPct: Math.round(sailing.cargoCost * 100), gold: game.gold,
         items: Object.keys(player.cargo).map((good) => ({ key: good, good: GOODS[good].name, tons: Math.round(player.cargo[good]) })),
       },
       ship: { name: player.name, cls: player.cls.key, title: player.cls.title, gunsPerSide: player.cls.gunsPerSide, hull: player.hull / player.cls.hullMax, canvas: player.canvas, onFire: player.onFire },

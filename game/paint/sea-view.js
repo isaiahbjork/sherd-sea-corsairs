@@ -24,6 +24,7 @@ export function drawSeaView(ctx, scene) {
   for (const ship of farToNear) drawShip(ctx, camera, ship, theme, { wind: view.wind, t: view.t });
   drawShotAndSmoke(ctx, camera, view, theme);
   drawCrates(ctx, camera, view);
+  drawDamagePopups(ctx, camera, view);
   drawTags(ctx, camera, view, theme);
   const regions = drawPanels(ctx, view, theme);
   if (scene.paused || scene.help) drawPausePlate(ctx, scene);
@@ -111,6 +112,27 @@ function drawCatsPaws(ctx, camera, view) {
       ctx.textAlign = 'left';
     }
   }
+}
+
+/** What each ball did, rising off the hull it struck: purple-red for hits we land, glaze for hits we take. */
+function drawDamagePopups(ctx, camera, view) {
+  const C = theme.color;
+  (view.popups || []).forEach((popup, i) => {
+    const p = camera.project(popup.x, popup.y, 4 + popup.age * 8);
+    if (!p) return;
+    const fade = Math.min(1, 2.6 - popup.age * 1.2);
+    ctx.globalAlpha = Math.max(0, fade);
+    ctx.font = textFont(12, 700);
+    const w = ctx.measureText(popup.text).width + 10;
+    const x = p.x - w / 2 + ((i % 3) - 1) * 18, y = p.y - 8 - (i % 2) * 15;
+    ctx.fillStyle = popup.ours ? C.purple : C.glaze;
+    ctx.fillRect(x, y, w, 15);
+    ctx.strokeStyle = C.white; ctx.lineWidth = 0.8; ctx.strokeRect(x + 1.5, y + 1.5, w - 3, 12);
+    ctx.fillStyle = C.white;
+    ctx.textAlign = 'left';
+    ctx.fillText(popup.text, x + 5, y + 11.5);
+    ctx.globalAlpha = 1;
+  });
 }
 
 /** Plunder floating where a ship went down: white-banded casks to sail through and pick up. */

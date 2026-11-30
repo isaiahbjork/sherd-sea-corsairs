@@ -7,7 +7,7 @@ import { plate, meander, meter, words } from './helm-panels.js';
 import { createCamera } from './lookout-camera.js';
 import { drawShip } from './ship-silhouettes.js';
 import { drawSea } from './sea-painting.js';
-import { GOODS } from './port-trade.js';
+import { GOODS } from '../sim/port-trade.js';
 
 const C = theme.color;
 const RAD = Math.PI / 180;
