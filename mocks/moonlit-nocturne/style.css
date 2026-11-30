@@ -1,0 +1,43 @@
+@font-face {
+  font-family: "IM Fell English SC";
+  src: url("fonts/im-fell-english-sc.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "Libre Caslon Text";
+  src: url("fonts/libre-caslon-text-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "Libre Caslon Text";
+  src: url("fonts/libre-caslon-text-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Libre Caslon Text";
+  src: url("fonts/libre-caslon-text-400-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: block;
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: #04060F;
+  overflow: hidden;
+}
+body {
+  display: grid;
+  place-items: center;
+}
+canvas {
+  display: block;
+}
