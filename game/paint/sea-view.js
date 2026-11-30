@@ -21,7 +21,7 @@ export function drawSeaView(ctx, scene) {
   if (view.aim) drawFiringSector(ctx, camera, view, theme);
   const farToNear = view.ships.slice().sort((a, b) => camera.distanceTo(b.x, b.y) - camera.distanceTo(a.x, a.y));
   for (const ship of farToNear) if (!ship.sinking) drawWake(ctx, camera, ship, theme, view.t);
-  for (const ship of farToNear) drawShip(ctx, camera, ship, theme, { wind: view.wind, t: view.t });
+  for (const ship of farToNear) drawShip(ctx, camera, ship, theme, { wind: view.wind, t: view.t, swell: view.swell });
   drawShotAndSmoke(ctx, camera, view, theme);
   drawCrates(ctx, camera, view);
   drawDamagePopups(ctx, camera, view);

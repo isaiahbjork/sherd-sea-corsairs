@@ -1,6 +1,7 @@
 // Ships as black-figure silhouettes: simple 3D models (hull stations, masts, yards, sails as curved
 // patches, flag) pushed through the camera, so any class can be drawn at any heading and heel.
 
+import { shipOnSwell } from '../sim/swell.js';
 import { thin, factionMark } from './palette.js';
 
 const RAD = Math.PI / 180;
@@ -15,7 +16,9 @@ export function drawShip(ctx, camera, ship, theme, sea = {}) {
   const px = here.scale * camera.shipScale;                 // screen pixels per metre of ship
   const far = here.along > camera.horizonM * 0.55;
   const silhouette = sea.silhouette === undefined ? far : sea.silhouette;
-  const place = shipFrame(ship, camera.shipScale, t);
+  // She rides the swell: the crests passing under her lift and pitch her, and never turn her head.
+  const ride = sea.swell ? shipOnSwell(sea.swell, ship, cls.length, t, camera.shipScale) : null;
+  const place = shipFrame(ship, camera.shipScale, t, ride);
   const to = (p) => { const w = place(p[0], p[1], p[2]); return camera.project(w[0], w[1], w[2]); };
   const view = sidesSeen(camera, ship);
   const rig = trimFor(wind, ship);
@@ -142,17 +145,18 @@ export function mastheadOnScreen(ship, camera) {
 
 // ---- frame and trim ---------------------------------------------------------------------------
 
-function shipFrame(ship, k, t) {
+function shipFrame(ship, k, t, ride) {
   const h = ship.headingDeg * RAD;
-  const heel = (ship.heelDeg || 0) * RAD + Math.sin(t * 0.8 + ship.x * 0.01) * 0.012;
+  const heel = ((ship.heelDeg || 0) + (ride ? ride.rollDeg : 0)) * RAD + (ride ? 0 : Math.sin(t * 0.8 + ship.x * 0.01) * 0.012);
   const fx = Math.sin(h), fy = Math.cos(h);
   const sx = Math.cos(h), sy = -Math.sin(h);
   const ch = Math.cos(heel), sh = Math.sin(heel);
-  const bob = Math.sin(t * 0.9 + ship.y * 0.013) * 0.22;
+  const bob = ride ? ride.heaveM : Math.sin(t * 0.9 + ship.y * 0.013) * 0.22;
+  const pitch = ride ? ride.slope : 0;
   return (x, y, z) => {
     const y2 = y * ch + z * sh;
     const z2 = -y * sh + z * ch;
-    return [ship.x + (x * fx + y2 * sx) * k, ship.y + (x * fy + y2 * sy) * k, (z2 + bob - (ship.sinkM || 0) - x * (ship.sinkTrim || 0)) * k];
+    return [ship.x + (x * fx + y2 * sx) * k, ship.y + (x * fy + y2 * sy) * k, (z2 + bob + x * pitch - (ship.sinkM || 0) - x * (ship.sinkTrim || 0)) * k];
   };
 }
 

@@ -1,7 +1,8 @@
 // The voyage: one whole game. It holds the sea's state, takes the captain's orders each moment, runs the
 // wind, the ships, the guns and the other captains forward, and keeps the log, the infamy and the goals.
 
-import { blowWind, driftGusts, firstWind, sailShip, compassPoint, noGoAngle, GALE_KNOTS, HELM_ANSWER_SECONDS } from './wind-and-sailing.js';
+import { blowWind, driftGusts, firstWind, sailShip, cameRound, compassPoint, noGoAngle, GALE_KNOTS, HELM_ANSWER_SECONDS } from './wind-and-sailing.js';
+import { swellFromWind, shipOnSwell } from './swell.js';
 import { assignCrewToStation, cargoTons, crewStationEffects, crewTotal, draughtMetres, holdRoom, jettisonHeaviestCargo, loadCargo, mendHullAndCanvas } from './crew-and-cargo.js';
 import { RECOIL_HEEL_DEG, SHOT_KINDS, SHOT_ORDER, aimBroadsideArc, batteryReady, expectedHits, fireBroadside, flyShots, leadPoint, reloadBatteries, sideBearingOn } from './cannon-broadsides.js';
 import { commandEnemyCaptains } from './enemy-captains.js';
@@ -344,7 +345,10 @@ export function voyageAtMoment(name, seed = 25, runUp = 0.9, afterFiring = 1.65,
   }
 
   // 'broadside': open water east of home, wind on the beam, a navy xebec close aboard on the starboard quarter.
-  player.x = 4480; player.y = 3460; player.headingDeg = 122; player.speedKn = 6.8; player.sailSet = 1;
+  // She has just come round hard to port to bring her starboard battery to bear: sail her through that turn
+  // first, then set the scene where the turn ended, her wake still curving astern.
+  comeRoundOnto(player, game.wind, { x: 4480, y: 3460, headingDeg: 122 }, 172, -0.5);
+  player.speedKn = 6.8; player.sailSet = 1;
   const foe = place(launchShip('foe', NAMES.ships.navy[0], 'xebec', 'navy', 0, 0, 0, 0.8), player.x - 117, player.y - 130, 118, 6.2);
   foe.hull = foe.cls.hullMax * 0.66;
   foe.lastStruckBy = player.id;
@@ -357,6 +361,26 @@ export function voyageAtMoment(name, seed = 25, runUp = 0.9, afterFiring = 1.65,
   run(1 / 60, { ...quiet, fire: 'starboard' });
   run(afterFiring);
   return { game, lookDeg: 196, screen: 'sea' };
+}
+
+/** Ships are painted this many times life size on the sea: the swell is painted to the same scale. */
+export const SHIP_DRAW_SCALE = 3.5;
+
+/**
+ * Sails a ship through a turn from `fromDeg` with the wheel at `helm` until she points at the pose's heading,
+ * then lays her track and pose on the sea so the turn ends exactly at that pose.
+ */
+function comeRoundOnto(ship, wind, pose, fromDeg, helm) {
+  ship.x = 0; ship.y = 0; ship.headingDeg = fromDeg; ship.speedKn = 6.8; ship.sailSet = 1; ship.track = [];
+  const step = 1 / 60;
+  for (let t = 0; t < 4; t += step) sailShip(ship, wind, 0, step);
+  for (let guard = 0; guard < 900 && Math.abs(((ship.headingDeg - pose.headingDeg + 540) % 360) - 180) > 2; guard++) sailShip(ship, wind, helm, step);
+  for (let t = 0; t < 0.25; t += step) sailShip(ship, wind, 0, step);
+  const turn = ((pose.headingDeg - ship.headingDeg) * Math.PI) / 180;
+  const c = Math.cos(turn), sn = Math.sin(turn);
+  const lay = (p) => { const dx = p.x - ship.x, dy = p.y - ship.y; return { x: pose.x + dx * c + dy * sn, y: pose.y - dx * sn + dy * c }; };
+  ship.track = ship.track.map((p) => ({ ...lay(p), h: (p.h + (turn * 180) / Math.PI + 360) % 360 }));
+  ship.x = pose.x; ship.y = pose.y; ship.headingDeg = pose.headingDeg;
 }
 
 /** Raises a banner over the sea for a few seconds. */
@@ -395,15 +419,18 @@ export function lookoutScene(game, look) {
   const target = game.target;
   const course = game.chart.course ? game.chart.ports.find((p) => p.id === game.chart.course) : null;
   const near = (thing, r) => Math.hypot(thing.x - player.x, thing.y - player.y) < r;
+  const swell = swellFromWind(game.wind);
+  const riding = shipOnSwell(swell, player, player.cls.lengthM, game.time, SHIP_DRAW_SCALE);
+  const turn = cameRound(player, 4);
   return {
     t: game.time, day: game.day, seaName: reach.title, reachNote: reach.note,
     camera: { focusX: player.x, focusY: player.y, lookDeg: look.lookDeg, heightM: look.heightM ?? 95, backM: look.backM ?? 175, fovDeg: look.fovDeg ?? 52 },
     wind: { fromDeg: game.wind.fromDeg, knots: game.wind.knots, gust: game.wind.gust, gusts: (game.wind.gusts ?? []).map((g) => ({ x: g.x, y: g.y, radiusM: g.radiusM, strength: g.strength * Math.min(1, g.age / 3, (g.life - g.age) / 3) })) },
-    swell: { heightM: 0.6 + game.wind.knots * 0.045, periodS: 7, fromDeg: game.wind.fromDeg + 15 },
+    swell,
     playerId: player.id,
     ships: game.ships.filter((s) => near(s, 3400)).map((s) => ({
       id: s.id, name: s.name, cls: s.cls.key, faction: s.faction, x: s.x, y: s.y, headingDeg: s.headingDeg, heelDeg: s.heelDeg,
-      speedKn: s.speedKn, sailSet: s.sailSet, hull: s.hull / s.cls.hullMax, canvas: s.canvas, firing: s.firing, struck: s.struck,
+      speedKn: s.speedKn, sailSet: s.sailSet, track: (s.track || []).slice(), hull: s.hull / s.cls.hullMax, canvas: s.canvas, firing: s.firing, struck: s.struck,
       onFire: s.onFire, sinking: s.sinking, struckColours: s.struckColours, isFlagship: Boolean(s.isFlagship),
       rangeM: Math.hypot(s.x - player.x, s.y - player.y), hostile: s.faction === 'corsair' || (s.faction === 'navy' && (game.infamy >= 20 || s.lastStruckBy === player.id)),
     })),
@@ -430,7 +457,7 @@ export function lookoutScene(game, look) {
         gustPct: Math.round((sailing.gustLift ?? 0) * 100), trimPct: Math.round((crew.trim - 1) * 100), cargoCostPct: Math.round(sailing.cargoCost * 100),
       },
       // Feel, in figures: how fast the rudder follows the wheel, where it is now, and the swell she rides without losing the helm.
-      helm: { answerSeconds: HELM_ANSWER_SECONDS, rudderDeg: Math.round(player.rudder * 30), turnDegPerSecond: player.turnRateDeg, heelDeg: player.heelDeg, swellM: 0.6 + game.wind.knots * 0.045, recoilHeelDeg: RECOIL_HEEL_DEG },
+      helm: { answerSeconds: HELM_ANSWER_SECONDS, rudderDeg: Math.round(player.rudder * 30), turnDegPerSecond: player.turnRateDeg, heelDeg: player.heelDeg, swellM: swell.heightM, pitchDeg: riding.pitchDeg, rollDeg: riding.rollDeg, heaveM: riding.heaveM, cameRoundDeg: turn.deg, cameRoundSeconds: turn.seconds, recoilHeelDeg: RECOIL_HEEL_DEG },
       crew: {
         total: crewTotal(player), max: player.cls.crewMax,
         stations: [

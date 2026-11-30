@@ -153,6 +153,7 @@ export function sailShip(ship, wind, helm, dt) {
   const heading = (ship.headingDeg * Math.PI) / 180;
   ship.x += Math.sin(heading) * step;
   ship.y += Math.cos(heading) * step;
+  keepTrack(ship, dt);
 
   // Heel to leeward: hardest on a beam wind under full canvas, eased by the turn and by battle sails.
   const side = report.offWindDeg >= 0 ? 1 : -1; // wind on the port side heels her to starboard (+)
@@ -165,6 +166,29 @@ export function sailShip(ship, wind, helm, dt) {
   ship.sailing = report;
   return report;
 }
+
+/** Her track: where she has been these last sixteen seconds, so her wake follows every turn she made. */
+export function keepTrack(ship, dt) {
+  if (!ship.track) ship.track = [];
+  ship.trackClock = (ship.trackClock || 0) + dt;
+  if (ship.trackClock < TRACK_STEP_SECONDS) return;
+  ship.trackClock = 0;
+  ship.track.push({ x: ship.x, y: ship.y, h: ship.headingDeg });
+  if (ship.track.length > 80) ship.track.shift();
+}
+
+/** How far she has come round over the last few seconds of her track: + to starboard, - to port. */
+export function cameRound(ship, seconds) {
+  const track = ship.track || [];
+  const back = Math.min(track.length, Math.round(seconds / TRACK_STEP_SECONDS));
+  if (back < 2) return { deg: 0, seconds: 0 };
+  let turned = 0;
+  for (let i = track.length - back + 1; i < track.length; i++) turned += bearingDifference(track[i].h, track[i - 1].h);
+  turned += bearingDifference(ship.headingDeg, track[track.length - 1].h);
+  return { deg: turned, seconds: back * TRACK_STEP_SECONDS };
+}
+
+const TRACK_STEP_SECONDS = 0.2;
 
 /** The game's time scale: one knot of speed carries a ship this many metres of sea each second. */
 export const METRES_PER_SECOND_PER_KNOT = 3.2;

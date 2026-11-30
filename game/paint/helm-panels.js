@@ -81,10 +81,29 @@ export function drawTags(ctx, camera, scene, theme) {
   const me = byId(scene.playerId);
   const at = me && camera.project(me.x, me.y, 0);
   if (at) {
-    drawTag(ctx, theme, { x: Math.max(at.x - 40, 300), y: at.y + 40, align: 'center',
+    // under the cannon arc's tag when both stand in the same water, so neither covers the other
+    const below = arc ? Math.min(arc.y + 44 + 66, camera.frame.h - 84) : at.y + 40;
+    drawTag(ctx, theme, { x: arc ? 360 : Math.max(at.x - 40, 300), y: Math.max(at.y + 40, below), align: 'center',
       head: me.name, lines: [[{ t: `${SHIP_CLASSES[me.cls].label.toLowerCase()} · `, c: C.clay }, { t: `${me.speedKn.toFixed(1)} kn`, c: C.white, w: 700 }],
-        [{ t: 'helm answers in ', c: C.clay }, { t: `${scene.hud.helm.answerSeconds} s`, c: C.white, w: 700 }, { t: ` · heel ${Math.round(Math.abs(scene.hud.helm.heelDeg))}°`, c: C.clay }]] });
+        helmLine(scene.hud.helm, C), swellLine(scene.hud.helm, C)] });
   }
+}
+
+// The helm, proved: how fast the rudder answers, and the turn her wake still shows astern.
+function helmLine(helm, C) {
+  const parts = [{ t: 'helm answers ', c: C.clay }, { t: `${helm.answerSeconds} s`, c: C.white, w: 700 }];
+  const turned = Math.round(Math.abs(helm.cameRoundDeg || 0));
+  if (turned >= 8) parts.push({ t: ' · came round ', c: C.clay }, { t: `${turned}° ${helm.cameRoundDeg < 0 ? 'port' : 'stbd'}`, c: C.white, w: 700 });
+  else parts.push({ t: ` · heel ${Math.round(Math.abs(helm.heelDeg))}°`, c: C.clay });
+  return parts;
+}
+
+// The swell she rides: its height, the roll and pitch it gives her, and that it leaves her head alone.
+function swellLine(helm, C) {
+  const roll = Math.round(Math.abs(helm.rollDeg || 0)), pitch = Math.round(Math.abs(helm.pitchDeg || 0));
+  const motion = roll >= pitch ? `rolls ${roll}°` : `pitches ${pitch}°`;
+  return [{ t: 'swell ', c: C.clay }, { t: `${(helm.swellM || 0).toFixed(1)} m`, c: C.white, w: 700 },
+    { t: ` · ${motion} · `, c: C.clay }, { t: 'helm holds', c: C.white, w: 700 }];
 }
 
 // The gun captain's call: how wide the shot will fall and how many balls should strike.
@@ -393,6 +412,8 @@ function drawCrewCargoPanel(ctx, scene, theme, x, y, w, h) {
 
   let lx = x + 9;
   items.forEach((item, i) => {
+    ctx.font = textFont(10);
+    if (lx + 10 + ctx.measureText(`${item.good} ${item.tons}`).width * 1.08 > x + w - 6) { lx = x + w; return; } // the key keeps inside its panel
     ctx.fillStyle = paints[i % paints.length];
     ctx.fillRect(lx, y + 108.5, 7, 7);
     if (paints[i % paints.length] === C.purple) { ctx.strokeStyle = C.white; ctx.lineWidth = 0.8; ctx.strokeRect(lx + 0.4, y + 108.9, 6.2, 6.2); }

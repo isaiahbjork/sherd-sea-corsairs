@@ -4,6 +4,7 @@
 import { thin, displayFont, textFont } from './palette.js';
 import { bearingVector } from './lookout-camera.js';
 import { SHIP_CLASSES } from './ship-silhouettes.js';
+import { swellTravel, swellCrestAt } from '../sim/swell.js';
 
 const RAD = Math.PI / 180;
 
@@ -11,6 +12,7 @@ const RAD = Math.PI / 180;
 export function drawSea(ctx, camera, scene, theme) {
   drawSky(ctx, camera, scene, theme);
   drawWater(ctx, camera, theme);
+  drawSwellRidges(ctx, camera, scene, theme);
   drawWaveRegisters(ctx, camera, scene, theme);
   drawChartMarks(ctx, camera, scene, theme);
   drawHorizon(ctx, camera, theme);
@@ -18,7 +20,8 @@ export function drawSea(ctx, camera, scene, theme) {
   for (const d of scene.dolphins || []) drawDolphin(ctx, camera, d, theme, scene.t);
 }
 
-// The wake a ship leaves: added white on the clay, widening astern, with the bow wave thrown aside.
+// The wake a ship leaves: added white on the clay, laid along the track she actually sailed, so a turn
+// she made a few seconds ago still curves astern of her. It widens with age, the bow wave thrown aside.
 export function drawWake(ctx, camera, ship, theme, t) {
   const cls = SHIP_CLASSES[ship.cls] || SHIP_CLASSES.sloop;
   const here = camera.project(ship.x, ship.y, 0);
@@ -29,16 +32,15 @@ export function drawWake(ctx, camera, ship, theme, t) {
   const half = (cls.length * k) / 2;
   const beam = (cls.beam * k) / 2;
   const reach = 70 + ship.speedKn * 34;
-  const at = (a, b) => camera.project(ship.x + f.x * a + s.x * b, ship.y + f.y * a + s.y * b, 0);
   const white = theme.color.white;
 
-  // the flattened water astern
+  const path = wakePath(ship, half * 0.9, reach);
   const left = [], right = [];
-  for (let i = 0; i <= 12; i++) {
-    const d = (i / 12) * reach;
-    const w = beam * 0.75 + d * 0.2;
-    left.push(at(-half * 0.9 - d, -w));
-    right.push(at(-half * 0.9 - d, w));
+  for (let i = 0; i <= 14; i++) {
+    const p = pointAlong(path, (i / 14) * reach);
+    const w = beam * 0.75 + p.d * 0.2;
+    left.push(camera.project(p.x - p.nx * w, p.y - p.ny * w, 0));
+    right.push(camera.project(p.x + p.nx * w, p.y + p.ny * w, 0));
   }
   const band = [...left, ...right.slice().reverse()];
   if (band.every(Boolean)) {
@@ -54,17 +56,18 @@ export function drawWake(ctx, camera, ship, theme, t) {
     for (let i = 0; i < edge.length - 1; i++) {
       const a = edge[i], b = edge[i + 1];
       if (!a || !b || (i + Math.floor(t * 2)) % 4 === 3) continue;
-      ctx.lineWidth = Math.max(0.7, a.scale * 1.5 * (1 - i / 14));
+      ctx.lineWidth = Math.max(0.7, a.scale * 1.5 * (1 - i / 16));
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
       ctx.stroke();
     }
   }
+  const drift = (t * 9) % 13;
   for (let d = 6; d < reach * 0.8; d += 13) {
-    const w = (beam * 0.75 + d * 0.2) * 0.62;
-    const drift = ((t * 9) % 13);
-    const a = at(-half * 0.9 - d - drift, -w), m = at(-half * 0.9 - d - drift - 5, 0), b = at(-half * 0.9 - d - drift, w);
+    const p = pointAlong(path, d + drift), q = pointAlong(path, d + drift + 5);
+    const w = (beam * 0.75 + p.d * 0.2) * 0.62;
+    const a = camera.project(p.x - p.nx * w, p.y - p.ny * w, 0), m = camera.project(q.x, q.y, 0), b = camera.project(p.x + p.nx * w, p.y + p.ny * w, 0);
     if (!a || !m || !b) continue;
     ctx.lineWidth = Math.max(0.6, a.scale * 0.9 * (1 - d / reach));
     ctx.beginPath();
@@ -73,6 +76,7 @@ export function drawWake(ctx, camera, ship, theme, t) {
     ctx.stroke();
   }
   // the bow wave
+  const at = (a, b) => camera.project(ship.x + f.x * a + s.x * b, ship.y + f.y * a + s.y * b, 0);
   for (const side of [-1, 1]) {
     const pts = [at(half * 0.98, side * beam * 0.1), at(half * 0.55, side * (beam + 3)), at(-half * 0.2, side * (beam + 9)), at(-half * 0.95, side * (beam + 17))];
     if (!pts.every(Boolean)) continue;
@@ -82,6 +86,103 @@ export function drawWake(ctx, camera, ship, theme, t) {
     ctx.bezierCurveTo(pts[1].x, pts[1].y, pts[2].x, pts[2].y, pts[3].x, pts[3].y);
     ctx.stroke();
   }
+}
+
+// The line astern her wake follows: from her stern back through the track she sailed, run on straight
+// astern where the track gives out.
+function wakePath(ship, sternM, reach) {
+  const f = bearingVector(ship.headingDeg);
+  const pts = [{ x: ship.x - f.x * sternM, y: ship.y - f.y * sternM }];
+  const track = ship.track || [];
+  for (let i = track.length - 1; i >= 0; i--) {
+    const p = track[i], last = pts[pts.length - 1];
+    if (Math.hypot(p.x - ship.x, p.y - ship.y) < sternM) continue;
+    if (Math.hypot(p.x - last.x, p.y - last.y) > 2) pts.push({ x: p.x, y: p.y });
+  }
+  let length = 0;
+  for (let i = 1; i < pts.length; i++) length += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+  const a = pts[pts.length - 2], b = pts[pts.length - 1];
+  const dir = a ? norm(b.x - a.x, b.y - a.y) : { x: -f.x, y: -f.y };
+  if (length < reach + 30) pts.push({ x: b.x + dir.x * (reach + 30 - length), y: b.y + dir.y * (reach + 30 - length) });
+  return pts;
+}
+
+// A point that far along the wake's line, with the unit normal across it (to the ship's starboard side).
+function pointAlong(path, d) {
+  let left = d;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1], b = path[i];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (left <= len || i === path.length - 1) {
+      const u = len > 0 ? Math.min(1, left / len) : 0;
+      const dir = norm(b.x - a.x, b.y - a.y);
+      return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, nx: dir.y, ny: -dir.x, d };
+    }
+    left -= len;
+  }
+  return { ...path[0], nx: 0, ny: 0, d };
+}
+
+function norm(x, y) {
+  const l = Math.hypot(x, y) || 1;
+  return { x: x / l, y: y / l };
+}
+
+// The swell itself, in light and shade: every crest a pale lit ridge with its shadowed back falling
+// away behind it, so the sea reads as rolling water the ships climb and settle over.
+function drawSwellRidges(ctx, camera, scene, theme) {
+  const swell = scene.swell;
+  if (!swell || !swell.lengthM) return;
+  const k = camera.shipScale || 1;
+  const travel = swellTravel(swell);
+  const crest = { x: travel.y, y: -travel.x };
+  const box = seaBounds(camera);
+  const corners = [[box.x[0], box.y[0]], [box.x[1], box.y[0]], [box.x[0], box.y[1]], [box.x[1], box.y[1]]];
+  const sAll = corners.map(([x, y]) => x * travel.x + y * travel.y), uAll = corners.map(([x, y]) => x * crest.x + y * crest.y);
+  const L = swell.lengthM * k;
+  const n0 = Math.floor((Math.min(...sAll) - swellCrestAt(swell, 0, scene.t, k)) / L) - 1;
+  const n1 = Math.ceil((Math.max(...sAll) - swellCrestAt(swell, 0, scene.t, k)) / L) + 1;
+  const uMin = Math.min(...uAll), uMax = Math.max(...uAll);
+  const du = (uMax - uMin) / 90;
+  const line = (sAt) => { const pts = []; for (let u = uMin; u <= uMax + 1; u += du) pts.push(seaPoint(camera, travel.x * sAt + crest.x * u, travel.y * sAt + crest.y * u)); return pts; };
+  const strength = Math.min(1, swell.heightM / 2);
+  for (let n = n0; n <= n1; n++) {
+    const c = swellCrestAt(swell, n, scene.t, k);
+    const ridge = line(c), lee = line(c + L * 0.42), lit = line(c - L * 0.18);
+    // the shadowed back slope, deepest just behind the crest
+    bandFill(ctx, ridge, lee, thin(theme.color.glaze, 0.17 * strength), camera);
+    // the lit face climbing to the crest
+    bandFill(ctx, lit, ridge, thin(theme.color.slip, 0.34 * strength), camera);
+    for (let i = 0; i < ridge.length - 1; i++) {
+      const a = ridge[i], b = ridge[i + 1];
+      if (!a || !b) continue;
+      const near = Math.max(0, 1 - a.along / (camera.horizonM * 0.8));
+      if (near <= 0 || speckle(n, i) < 0.12) continue;
+      ctx.strokeStyle = thin(theme.color.white, 0.32 * near * strength);
+      ctx.lineWidth = Math.max(0.6, a.scale * 2.4);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+  }
+}
+
+// Fill between two sea lines, segment by segment, fading toward the horizon.
+function bandFill(ctx, a, b, colour, camera) {
+  ctx.fillStyle = colour;
+  for (let i = 0; i < a.length - 1; i++) {
+    const p = [a[i], a[i + 1], b[i + 1], b[i]];
+    if (p.some((q) => !q)) continue;
+    ctx.globalAlpha = Math.max(0, 1 - p[0].along / (camera.horizonM * 0.85));
+    if (ctx.globalAlpha <= 0) continue;
+    ctx.beginPath();
+    ctx.moveTo(p[0].x, p[0].y);
+    for (let j = 1; j < 4; j++) ctx.lineTo(p[j].x, p[j].y);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
 }
 
 // ---- sky and horizon --------------------------------------------------------------------------
