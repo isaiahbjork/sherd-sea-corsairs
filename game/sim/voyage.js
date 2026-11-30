@@ -3,7 +3,7 @@
 
 import { blowWind, driftGusts, firstWind, sailShip, compassPoint, noGoAngle, GALE_KNOTS, HELM_ANSWER_SECONDS } from './wind-and-sailing.js';
 import { assignCrewToStation, cargoTons, crewStationEffects, crewTotal, draughtMetres, holdRoom, jettisonHeaviestCargo, loadCargo, mendHullAndCanvas } from './crew-and-cargo.js';
-import { RECOIL_HEEL_DEG, SHOT_KINDS, SHOT_ORDER, aimBroadsideArc, batteryReady, fireBroadside, flyShots, leadPoint, reloadBatteries, sideBearingOn } from './cannon-broadsides.js';
+import { RECOIL_HEEL_DEG, SHOT_KINDS, SHOT_ORDER, aimBroadsideArc, batteryReady, expectedHits, fireBroadside, flyShots, leadPoint, reloadBatteries, sideBearingOn } from './cannon-broadsides.js';
 import { commandEnemyCaptains } from './enemy-captains.js';
 import { SQUARE_METRES, bearingAndRange, chartSeaSquare, chartSquareOf, chartedPercent, drawUpSeaChart, mindTheLand, portInHail, reachAt } from './sea-chart.js';
 import { GOODS, postContracts } from './port-trade.js';
@@ -407,7 +407,7 @@ export function lookoutScene(game, look) {
       onFire: s.onFire, sinking: s.sinking, struckColours: s.struckColours, isFlagship: Boolean(s.isFlagship),
       rangeM: Math.hypot(s.x - player.x, s.y - player.y), hostile: s.faction === 'corsair' || (s.faction === 'navy' && (game.infamy >= 20 || s.lastStruckBy === player.id)),
     })),
-    aim: game.aim ? { ...game.aim, ready: batteryReady(player, game.aim.side), reload: player.guns[game.aim.side] } : null,
+    aim: game.aim ? { ...game.aim, ready: batteryReady(player, game.aim.side), reload: player.guns[game.aim.side], estimate: expectedHits(game, player, game.aim) } : null,
     shots: game.shots.filter((s) => s.age >= 0),
     splashes: game.splashes, smoke: game.smoke.filter((s) => s.age >= 0), crates: game.crates, popups: game.popups,
     land: game.chart.land.filter((p) => near(p, 3600)),

@@ -91,7 +91,7 @@ export function fireBroadside(game, ship, arc, random) {
   const sign = arc.side === 'starboard' ? 1 : -1;
   const heading = (ship.headingDeg * Math.PI) / 180;
   const beam = heading + (sign * Math.PI) / 2;
-  const scatter = (4 + arc.rangeM * 0.05) * (1 + Math.abs(ship.heelDeg) / 30) * (1.25 - 0.25 * Math.min(1, crew.gunsManned)) * (ship.id === game.playerId ? 1 : 1.35);
+  const scatter = broadsideScatter(game, ship, arc);
   // A rolling broadside: the guns fire in turn from bow to stern over about a second, each as it bears.
   const ripple = Math.min(0.16, 1.1 / cls.gunsPerSide);
   for (let gun = 0; gun < cls.gunsPerSide; gun += 1) {
@@ -113,6 +113,36 @@ export function fireBroadside(game, ship, arc, random) {
   ship.heelDeg -= sign * RECOIL_HEEL_DEG; // the recoil rolls her away from the guns
   game.events.push({ kind: 'broadside', shipId: ship.id, side: arc.side, guns: cls.gunsPerSide, shot: arc.shot });
   return cls.gunsPerSide;
+}
+
+/** How widely a battery's balls fall around the point it is laid on: wider at range, when heeled, and with few hands at the guns. */
+export function broadsideScatter(game, ship, arc) {
+  const crew = crewStationEffects(ship);
+  return (4 + arc.rangeM * 0.05) * (1 + Math.abs(ship.heelDeg) / 30) * (1.25 - 0.25 * Math.min(1, crew.gunsManned)) * (ship.id === game.playerId ? 1 : 1.35);
+}
+
+/**
+ * The gun captain's estimate before the battery speaks: how many of its balls should strike the ship it
+ * is laid on, worked out over a fixed spread of falls so the figure is steady from frame to frame.
+ */
+export function expectedHits(game, ship, arc) {
+  const target = game.ships.find((s) => s.id !== ship.id && !s.sinking && pointStrikesHull(s, arc.fallX, arc.fallY, 1.6));
+  const scatter = broadsideScatter(game, ship, arc);
+  if (!target) return { hits: 0, guns: ship.cls.gunsPerSide, spreadM: scatter, targetId: null };
+  const heading = (ship.headingDeg * Math.PI) / 180;
+  let hits = 0;
+  const samples = 24;
+  for (let gun = 0; gun < ship.cls.gunsPerSide; gun += 1) {
+    const along = (gun / Math.max(1, ship.cls.gunsPerSide - 1) - 0.5) * ship.cls.lengthM * 0.7 * 0.35;
+    for (let k = 0; k < samples; k += 1) {
+      const spread = scatter * Math.sqrt(-2 * Math.log(1 - ((k + 0.5) / samples) * 0.999));
+      const around = k * 2.39996;
+      const x = arc.fallX + Math.sin(heading) * along + Math.cos(around) * spread;
+      const y = arc.fallY + Math.cos(heading) * along + Math.sin(around) * spread;
+      if (pointStrikesHull(target, x, y)) hits += 1 / samples;
+    }
+  }
+  return { hits, guns: ship.cls.gunsPerSide, spreadM: scatter, targetId: target.id };
 }
 
 /** Reloads both batteries of a ship as fast as the hands at her guns allow. */

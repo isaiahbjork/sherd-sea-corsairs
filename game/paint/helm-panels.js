@@ -72,26 +72,38 @@ export function drawTags(ctx, camera, scene, theme) {
 
   const arc = scene.aim && sectorAnchor(camera, scene);
   if (arc) {
-    drawTag(ctx, theme, { x: arc.x - 30, y: arc.y + 44, align: 'center', point: { x: arc.x + 4, y: arc.y + 12 },
+    drawTag(ctx, theme, { x: Math.max(arc.x - 30, 470), y: arc.y + 44, align: 'center', point: { x: arc.x + 4, y: arc.y + 12 },
       head: `${scene.aim.side.toUpperCase()} CANNON ARC`,
       lines: [[{ t: 'range ', c: C.clay }, { t: `${Math.round(scene.aim.rangeM)} m`, c: C.white, w: 700 }, { t: ' · elev ', c: C.clay }, { t: `${Math.round(scene.aim.elevDeg)}°`, c: C.white, w: 700 },
-        { t: ` · ${scene.aim.shot}`, c: C.clay }], heelLine(scene.aim, C)] });
+        { t: ` · ${scene.aim.shot}`, c: C.clay }], heelLine(scene.aim, C), estimateLine(scene.aim, C)] });
   }
 
   const me = byId(scene.playerId);
   const at = me && camera.project(me.x, me.y, 0);
   if (at) {
-    drawTag(ctx, theme, { x: Math.max(at.x - 30, 290), y: at.y + 40, align: 'center',
-      head: me.name, lines: [[{ t: `${SHIP_CLASSES[me.cls].label.toLowerCase()} · `, c: C.clay }, { t: `${me.speedKn.toFixed(1)} kn`, c: C.white, w: 700 }]] });
+    drawTag(ctx, theme, { x: Math.max(at.x - 40, 300), y: at.y + 40, align: 'center',
+      head: me.name, lines: [[{ t: `${SHIP_CLASSES[me.cls].label.toLowerCase()} · `, c: C.clay }, { t: `${me.speedKn.toFixed(1)} kn`, c: C.white, w: 700 }],
+        [{ t: 'helm answers in ', c: C.clay }, { t: `${scene.hud.helm.answerSeconds} s`, c: C.white, w: 700 }, { t: ` · heel ${Math.round(Math.abs(scene.hud.helm.heelDeg))}°`, c: C.clay }]] });
   }
+}
+
+// The gun captain's call: how wide the shot will fall and how many balls should strike.
+function estimateLine(aim, C) {
+  const e = aim.estimate;
+  if (!e) return [];
+  const parts = [{ t: `spread ±${Math.round(e.spreadM)} m · `, c: C.clay }];
+  if (!aim.ready) parts.push({ t: `reloading ${Math.round((aim.reload || 0) * 100)}%`, c: C.white, w: 700 });
+  else if (e.targetId) parts.push({ t: 'expect ', c: C.clay }, { t: `${Math.round(e.hits)} of ${e.guns} to hit`, c: C.white, w: 700 });
+  else parts.push({ t: 'laid on open water', c: C.clay });
+  return parts;
 }
 
 // What the heel does to the battery that bears: the wind lays the guns.
 function heelLine(aim, C) {
   const lift = Math.round(Math.abs(aim.liftDeg || 0));
   if (lift < 1) return [{ t: 'on an even keel', c: C.clay }];
-  if (aim.liftDeg > 0) return [{ t: `windward guns: heel ${lift}° lifts reach `, c: C.clay }, { t: `+${aim.rangeGainPct}%`, c: C.white, w: 700 }];
-  return [{ t: `leeward guns lie low: heel ${lift}° hulls her `, c: C.clay }, { t: `+${aim.hullGainPct}%`, c: C.white, w: 700 }];
+  if (aim.liftDeg > 0) return [{ t: `windward guns: heel ${lift}° → reach `, c: C.clay }, { t: `+${aim.rangeGainPct}%`, c: C.white, w: 700 }];
+  return [{ t: `leeward guns low: heel ${lift}° → hull `, c: C.clay }, { t: `+${aim.hullGainPct}%`, c: C.white, w: 700 }];
 }
 
 // ---- the panels -------------------------------------------------------------------------------

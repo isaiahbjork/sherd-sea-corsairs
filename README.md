@@ -8,7 +8,7 @@
 
 - **Sailing:** wind from a quarter that shifts, with a no-go wedge for each rig. Point of sail sets the drive (close-hauled to running), and you steer into cat's-paws for gusts. Full canvas tears in a gale.
 - **Crew and cargo:** hands split between sails (trim), guns (reload) and repair (mending). Every ton in the hold costs speed (`WEIGHT COSTS SPEED −17%`), and J jettisons the heaviest cargo.
-- **Gunnery:** the cannon arc is drawn on the water before you fire. Rolling broadsides recoil the ship. Round, chain and grape shot each do different work, and a raking shot does 1.7× the damage.
+- **Gunnery:** the cannon arc is drawn on the water before you fire, with the gun captain's spread and expected hits. The heel lays the guns: the windward battery reaches further and the leeward one hulls the enemy harder. Rolling broadsides recoil the ship. Round, chain and grape shot each do different work, and a raking shot does 1.7× the damage.
 - **The sea:** a 9×7 chart with five waters (gales north, reefs east, convoys south, patrols west) and eight ports, each selling one good and wanting another. The shipwright sells five hull classes (sloop, xebec, brigantine, frigate, galleon), and the tavern has hands, rumours and contracts.
 - **Foes:** merchants flee or strike their colours, navy and corsairs tack to lay beam-on, and the flagship comes out once you have made your name.
 
